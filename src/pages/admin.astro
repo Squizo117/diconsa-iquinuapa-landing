@@ -1,0 +1,208 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Administración | Diconsa Iquinuapa">
+  <main class="min-h-screen bg-slate-100 px-4 py-8">
+    <div class="mx-auto max-w-5xl">
+      <header class="mb-6 flex items-center justify-between">
+        <div>
+          <p class="text-sm font-bold text-green-700">Diconsa Iquinuapa</p>
+          <h1 class="text-3xl font-black">Administración de productos</h1>
+        </div>
+        <a href="/" class="text-sm font-bold text-slate-600 hover:text-green-800">← Sitio público</a>
+      </header>
+
+      <section id="login-panel" class="mx-auto max-w-md rounded-2xl bg-white p-6 shadow-sm">
+        <h2 class="text-xl font-black">Acceso administrativo</h2>
+        <form id="login-form" class="mt-5 space-y-4">
+          <label class="block text-sm font-bold">Correo
+            <input name="email" type="email" required autocomplete="email" class="mt-2 w-full rounded-lg border border-slate-300 px-4 py-3" />
+          </label>
+          <label class="block text-sm font-bold">Contraseña
+            <input name="password" type="password" required autocomplete="current-password" class="mt-2 w-full rounded-lg border border-slate-300 px-4 py-3" />
+          </label>
+          <button class="w-full rounded-lg bg-green-800 px-4 py-3 font-black text-white">Iniciar sesión</button>
+          <p id="login-status" role="status" class="text-sm text-red-700"></p>
+        </form>
+      </section>
+
+      <section id="admin-panel" class="hidden">
+        <div class="grid gap-6 lg:grid-cols-[380px_1fr]">
+          <form id="product-form" class="h-fit rounded-2xl bg-white p-5 shadow-sm">
+            <h2 class="text-xl font-black">Nuevo / editar producto</h2>
+            <input name="id" type="hidden" />
+            <div class="mt-4 space-y-3">
+              <label class="block text-sm font-bold">Nombre<input name="name" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
+              <label class="block text-sm font-bold">Presentación<input name="presentation" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
+              <label class="block text-sm font-bold">Precio<input name="price" type="number" min="0" step="0.01" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
+              <label class="block text-sm font-bold">Categoría
+                <select name="category" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2">
+                  <option>Despensa Básica</option><option>Lácteos</option><option>Bebidas</option><option>Frutas y Verduras</option><option>Artículos de Limpieza</option>
+                </select>
+              </label>
+              <label class="block text-sm font-bold">Imagen WebP
+                <input name="image" type="file" accept="image/webp,image/jpeg,image/png" class="mt-1 w-full text-sm" />
+              </label>
+              <label class="flex items-center gap-2 text-sm font-bold"><input name="active" type="checkbox" checked /> Visible en catálogo</label>
+              <button class="w-full rounded-lg bg-green-800 px-4 py-3 font-black text-white">Guardar producto</button>
+              <button id="clear-form" type="button" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold">Limpiar</button>
+            </div>
+            <p id="product-status" role="status" class="mt-3 text-sm"></p>
+          </form>
+
+          <div class="overflow-hidden rounded-2xl bg-white shadow-sm">
+            <div class="flex items-center justify-between border-b px-5 py-4">
+              <h2 class="text-xl font-black">Catálogo</h2>
+              <button id="logout" type="button" class="text-sm font-bold text-red-700">Cerrar sesión</button>
+            </div>
+            <div id="product-list" class="divide-y"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</Layout>
+
+<script>
+  import { supabase, isSupabaseConfigured } from '../lib/supabase';
+
+  const loginPanel = document.querySelector<HTMLElement>('#login-panel');
+  const adminPanel = document.querySelector<HTMLElement>('#admin-panel');
+  const loginForm = document.querySelector<HTMLFormElement>('#login-form');
+  const loginStatus = document.querySelector<HTMLElement>('#login-status');
+  const productForm = document.querySelector<HTMLFormElement>('#product-form');
+  const productStatus = document.querySelector<HTMLElement>('#product-status');
+  const productList = document.querySelector<HTMLElement>('#product-list');
+
+  if (!isSupabaseConfigured) {
+    if (loginStatus) loginStatus.textContent = 'Falta configurar PUBLIC_SUPABASE_URL y PUBLIC_SUPABASE_ANON_KEY.';
+  }
+
+  async function loadProducts() {
+    const { data, error } = await supabase!.from('products').select('*').order('sort_order');
+    if (error) { if (productStatus) productStatus.textContent = error.message; return; }
+    if (!productList) return;
+    productList.innerHTML = (data ?? []).map((product) => `
+      <div class="flex items-center gap-3 px-5 py-4">
+        ${product.image_url ? `<img src="${product.image_url}" alt="" class="h-14 w-14 rounded-lg object-cover" />` : '<div class="h-14 w-14 rounded-lg bg-green-50"></div>'}
+        <div class="min-w-0 flex-1"><strong class="block truncate">${product.name}</strong><small class="text-slate-500">${product.category} · $${Number(product.price).toFixed(2)} · ${product.active ? 'Visible' : 'Oculto'}</small></div>
+        <button type="button" data-edit="${product.id}" class="rounded-lg border px-3 py-2 text-xs font-bold">Editar</button>
+        <button type="button" data-delete="${product.id}" class="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700">Eliminar</button>
+      </div>
+    `).join('');
+  }
+
+  async function showAdmin() {
+    if (loginPanel) loginPanel.classList.add('hidden');
+    if (adminPanel) adminPanel.classList.remove('hidden');
+    await loadProducts();
+  }
+
+  supabase?.auth.onAuthStateChange((_, session) => {
+    if (session) showAdmin(); else {
+      if (loginPanel) loginPanel.classList.remove('hidden');
+      if (adminPanel) adminPanel.classList.add('hidden');
+    }
+  });
+
+  loginForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const data = new FormData(loginForm);
+    const { error } = await supabase!.auth.signInWithPassword({
+      email: String(data.get('email')),
+      password: String(data.get('password'))
+    });
+    if (loginStatus) loginStatus.textContent = error?.message ?? '';
+  });
+
+  document.querySelector('#logout')?.addEventListener('click', () => supabase?.auth.signOut());
+
+  supabase?.auth.getSession().then(({ data }) => {
+    if (data.session) showAdmin();
+  });
+
+  productForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!supabase) return;
+
+    const data = new FormData(productForm);
+    const id = String(data.get('id') ?? '');
+    const file = data.get('image') as File;
+    let imageUrl = '';
+
+    if (file && file.size > 0) {
+      if (productStatus) productStatus.textContent = 'Subiendo imagen...';
+      const extension = file.name.split('.').pop()?.toLowerCase() || 'webp';
+      const fileName = `${crypto.randomUUID()}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from('product-images').upload(fileName, file, {
+        upsert: false,
+        contentType: file.type
+      });
+      if (uploadError) {
+        if (productStatus) productStatus.textContent = uploadError.message;
+        return;
+      }
+      imageUrl = supabase.storage.from('product-images').getPublicUrl(fileName).data.publicUrl;
+    }
+
+    const product = {
+      name: String(data.get('name')).trim(),
+      presentation: String(data.get('presentation')).trim(),
+      price: Number(data.get('price')),
+      category: String(data.get('category')),
+      active: data.get('active') === 'on',
+      ...(imageUrl ? { image_url: imageUrl } : {})
+    };
+
+    const result = id
+      ? await supabase.from('products').update(product).eq('id', id)
+      : await supabase.from('products').insert(product);
+
+    if (result.error) {
+      if (productStatus) productStatus.textContent = result.error.message;
+      return;
+    }
+
+    if (productStatus) productStatus.textContent = 'Producto guardado correctamente.';
+    productForm.reset();
+    (productForm.elements.namedItem('active') as HTMLInputElement).checked = true;
+    await loadProducts();
+  });
+
+  productList?.addEventListener('click', async (event) => {
+    const target = event.target as HTMLElement;
+    const editButton = target.closest('[data-edit]') as HTMLElement | null;
+    const deleteButton = target.closest('[data-delete]') as HTMLElement | null;
+
+    if (editButton) {
+      const id = editButton.dataset.edit;
+      const { data } = await supabase!.from('products').select('*').eq('id', id).single();
+      if (data) {
+        (productForm.elements.namedItem('id') as HTMLInputElement).value = data.id;
+        (productForm.elements.namedItem('name') as HTMLInputElement).value = data.name;
+        (productForm.elements.namedItem('presentation') as HTMLInputElement).value = data.presentation ?? '';
+        (productForm.elements.namedItem('price') as HTMLInputElement).value = data.price;
+        (productForm.elements.namedItem('category') as HTMLSelectElement).value = data.category;
+        (productForm.elements.namedItem('active') as HTMLInputElement).checked = data.active;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    if (deleteButton) {
+      const id = deleteButton.dataset.delete;
+      if (!id || !window.confirm('¿Eliminar este producto?')) return;
+      const { error } = await supabase!.from('products').delete().eq('id', id);
+      if (error) {
+        if (productStatus) productStatus.textContent = error.message;
+        return;
+      }
+      await loadProducts();
+    }
+  });
+
+  document.querySelector('#clear-form')?.addEventListener('click', () => {
+    productForm?.reset();
+    (productForm?.elements.namedItem('active') as HTMLInputElement).checked = true;
+  });
+</script>

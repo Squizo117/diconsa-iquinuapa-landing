@@ -1,0 +1,32 @@
+# Diconsa Iquinuapa
+
+Landing page responsive creada con Astro y Tailwind CSS para la tienda Diconsa de Iquinuapa, Jalpa de Méndez, Tabasco.
+
+## Instalación
+
+```sh
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Configura `PUBLIC_SUPABASE_URL` y `PUBLIC_SUPABASE_ANON_KEY` con las credenciales del proyecto Supabase.
+
+## Supabase
+
+Ejecuta el archivo `supabase/schema.sql` desde el editor SQL de Supabase. Este crea:
+
+- Tabla `leads_diconsa` para el formulario de contacto.
+- Tabla `products` para el catálogo.
+- Bucket público `product-images`.
+- Políticas básicas de lectura pública y administración autenticada.
+
+Después crea un usuario desde Authentication > Users. Ese correo y contraseña permitirán entrar en `/admin`.
+
+## Comandos
+
+```sh
+npm run dev
+npm run build
+npm run preview
+```

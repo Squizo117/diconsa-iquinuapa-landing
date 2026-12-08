@@ -1,0 +1,36 @@
+---
+const links = [
+  ['Inicio', '#inicio'],
+  ['Catálogo', '#catalogo'],
+  ['Promociones', '#promociones'],
+  ['Ubicación', '#ubicacion'],
+  ['Contacto', '#contacto']
+];
+---
+
+<header class="sticky top-0 z-40 border-b border-green-900/10 bg-white/95 backdrop-blur">
+  <div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+    <a href="#inicio" class="flex items-center gap-3" aria-label="Diconsa Iquinuapa, inicio">
+      <span class="grid h-11 w-11 place-items-center rounded-full bg-green-800 text-sm font-black text-white ring-4 ring-yellow-300">DC</span>
+      <span>
+        <strong class="block text-base leading-tight text-green-900">Diconsa Iquinuapa</strong>
+        <small class="text-xs text-slate-500">Jalpa de Méndez, Tabasco</small>
+      </span>
+    </a>
+
+    <nav class="hidden items-center gap-6 lg:flex" aria-label="Navegación principal">
+      {links.map(([label, href]) => (
+        <a href={href} class="text-sm font-semibold text-slate-700 transition hover:text-green-800">{label}</a>
+      ))}
+    </nav>
+
+    <a
+      href="https://wa.me/529141224239?text=Hola%2C%20me%20gustar%C3%ADa%20consultar%20disponibilidad%20y%20precios%20de%20productos%20Diconsa"
+      target="_blank"
+      rel="noopener noreferrer"
+      class="rounded-full bg-green-800 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-green-900"
+    >
+      Pedir por WhatsApp
+    </a>
+  </div>
+</header>

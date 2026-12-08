@@ -1,0 +1,108 @@
+---
+const fallbackProducts = [
+  { id: 1, name: 'Arroz grano largo', presentation: 'Bolsa 1 kg', price: 31, category: 'Despensa Básica', image_url: '' },
+  { id: 2, name: 'Frijol negro', presentation: 'Bolsa 1 kg', price: 38, category: 'Despensa Básica', image_url: '' },
+  { id: 3, name: 'Aceite vegetal', presentation: 'Botella 1 L', price: 42, category: 'Despensa Básica', image_url: '' },
+  { id: 4, name: 'Leche entera', presentation: 'Cartón 1 L', price: 26, category: 'Lácteos', image_url: '' },
+  { id: 5, name: 'Agua purificada', presentation: 'Garrafón 20 L', price: 35, category: 'Bebidas', image_url: '' },
+  { id: 6, name: 'Tomate rojo', presentation: 'Venta por kg', price: 22, category: 'Frutas y Verduras', image_url: '' },
+  { id: 7, name: 'Detergente en polvo', presentation: 'Bolsa 1 kg', price: 48, category: 'Artículos de Limpieza', image_url: '' }
+];
+---
+
+<section id="catalogo" class="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+  <div class="text-center">
+    <p class="text-sm font-black uppercase tracking-widest text-green-700">Productos esenciales</p>
+    <h2 class="mt-2 text-3xl font-black text-slate-900 sm:text-4xl">Catálogo comunitario</h2>
+    <p class="mx-auto mt-3 max-w-2xl text-slate-600">Precios de referencia. Confirma la disponibilidad y el precio vigente por WhatsApp.</p>
+  </div>
+
+  <div id="category-filters" class="mt-8 flex gap-2 overflow-x-auto pb-2" aria-label="Filtrar productos por categoría">
+    {['Todos', 'Despensa Básica', 'Lácteos', 'Bebidas', 'Frutas y Verduras', 'Artículos de Limpieza'].map((category, index) => (
+      <button
+        type="button"
+        data-category={category}
+        class:list={[
+          'whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition',
+          index === 0 ? 'bg-green-800 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-green-700'
+        ]}
+      >
+        {category}
+      </button>
+    ))}
+  </div>
+
+  <div id="product-grid" class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+    {fallbackProducts.map((product) => (
+      <article class="product-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-category={product.category}>
+        <div class="grid h-44 place-items-center bg-green-50">
+          {product.image_url
+            ? <img src={product.image_url} alt={product.name} loading="lazy" class="h-full w-full object-cover" />
+            : <span class="text-5xl" aria-hidden="true">🛒</span>}
+        </div>
+        <div class="p-5">
+          <p class="text-xs font-bold uppercase tracking-wide text-green-700">{product.category}</p>
+          <h3 class="mt-1 text-lg font-black text-slate-900">{product.name}</h3>
+          <p class="mt-1 text-sm text-slate-500">{product.presentation}</p>
+          <div class="mt-5 flex items-end justify-between gap-3">
+            <strong class="text-2xl text-green-900">${product.price}</strong>
+            <a
+              href={`https://wa.me/529141224239?text=${encodeURIComponent(`Hola, quiero consultar ${product.name} - ${product.presentation} en Diconsa Iquinuapa`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="rounded-lg bg-green-800 px-3 py-2 text-xs font-black text-white hover:bg-green-900"
+              aria-label={`Consultar ${product.name} por WhatsApp`}
+            >
+              Consultar
+            </a>
+          </div>
+        </div>
+      </article>
+    ))}
+  </div>
+</section>
+
+<script>
+  import { supabase, isSupabaseConfigured } from '../lib/supabase';
+
+  const grid = document.querySelector('#product-grid');
+  const buttons = document.querySelectorAll<HTMLButtonElement>('#category-filters button');
+
+  buttons.forEach((button) => {
+    button.addEventListener('click', () => {
+      const category = button.dataset.category;
+      buttons.forEach((item) => {
+        item.className = 'whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-green-700';
+      });
+      button.className = 'whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition bg-green-800 text-white';
+
+      document.querySelectorAll<HTMLElement>('.product-card').forEach((card) => {
+        card.hidden = category !== 'Todos' && card.dataset.category !== category;
+      });
+    });
+  });
+
+  if (isSupabaseConfigured && grid) {
+    const { data, error } = await supabase!.from('products').select('*').eq('active', true).order('sort_order');
+    if (!error && data?.length) {
+      grid.innerHTML = data.map((product) => `
+        <article class="product-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-category="${product.category}">
+          <div class="grid h-44 place-items-center overflow-hidden bg-green-50">
+            ${product.image_url
+              ? `<img src="${product.image_url}" alt="${product.name}" loading="lazy" class="h-full w-full object-cover" />`
+              : '<span class="text-5xl" aria-hidden="true">🛒</span>'}
+          </div>
+          <div class="p-5">
+            <p class="text-xs font-bold uppercase tracking-wide text-green-700">${product.category}</p>
+            <h3 class="mt-1 text-lg font-black text-slate-900">${product.name}</h3>
+            <p class="mt-1 text-sm text-slate-500">${product.presentation ?? ''}</p>
+            <div class="mt-5 flex items-end justify-between gap-3">
+              <strong class="text-2xl text-green-900">$${Number(product.price).toFixed(2)}</strong>
+              <a href="https://wa.me/529141224239?text=${encodeURIComponent(`Hola, quiero consultar ${product.name} - ${product.presentation ?? ''} en Diconsa Iquinuapa`)}" target="_blank" rel="noopener noreferrer" class="rounded-lg bg-green-800 px-3 py-2 text-xs font-black text-white hover:bg-green-900">Consultar</a>
+            </div>
+          </div>
+        </article>
+      `).join('');
+    }
+  }
+</script>

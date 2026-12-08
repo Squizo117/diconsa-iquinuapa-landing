@@ -1,0 +1,74 @@
+<section id="contacto" class="bg-green-950 text-white">
+  <div class="mx-auto grid max-w-7xl gap-8 px-4 py-16 sm:px-6 lg:grid-cols-[.8fr_1.2fr] lg:items-center">
+    <div>
+      <p class="text-sm font-black uppercase tracking-widest text-yellow-300">Avisos para vecinos</p>
+      <h2 class="mt-2 text-3xl font-black sm:text-4xl">Recibe promociones y consulta disponibilidad</h2>
+      <p class="mt-4 max-w-lg text-green-100">Déjanos tus datos y un mensaje opcional. Tu información será utilizada únicamente para atender tu consulta.</p>
+    </div>
+
+    <form id="lead-form" class="grid gap-4 rounded-3xl bg-white p-5 text-slate-900 sm:p-7 md:grid-cols-2">
+      <label class="text-sm font-bold">
+        Nombre
+        <input name="name" required autocomplete="name" class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none ring-green-700 focus:ring-2" placeholder="Tu nombre" />
+      </label>
+      <label class="text-sm font-bold">
+        Teléfono / WhatsApp
+        <input name="phone" required inputmode="tel" autocomplete="tel" pattern="[0-9 +()-]{10,18}" class="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none ring-green-700 focus:ring-2" placeholder="914 000 0000" />
+      </label>
+      <label class="text-sm font-bold md:col-span-2">
+        Mensaje opcional
+        <textarea name="message" rows="3" class="mt-2 w-full resize-none rounded-xl border border-slate-300 px-4 py-3 outline-none ring-green-700 focus:ring-2" placeholder="¿Qué producto deseas consultar?"></textarea>
+      </label>
+      <label class="flex items-start gap-2 text-xs leading-relaxed text-slate-600 md:col-span-2">
+        <input name="consent" type="checkbox" required class="mt-0.5 accent-green-800" />
+        He leído y acepto el Aviso de Privacidad para el uso de estos datos.
+      </label>
+      <button type="submit" class="rounded-xl bg-green-800 px-5 py-3 font-black text-white transition hover:bg-green-900 md:col-span-2">
+        Enviar consulta
+      </button>
+      <p id="lead-status" class="hidden rounded-xl px-4 py-3 text-sm font-bold md:col-span-2" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+
+<script>
+  import { supabase, isSupabaseConfigured } from '../lib/supabase';
+
+  const form = document.querySelector<HTMLFormElement>('#lead-form');
+  const status = document.querySelector<HTMLElement>('#lead-status');
+
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    const data = new FormData(form);
+    const lead = {
+      name: String(data.get('name')).trim(),
+      phone: String(data.get('phone')).trim(),
+      message: String(data.get('message') ?? '').trim()
+    };
+
+    if (submit) submit.disabled = true;
+    if (status) {
+      status.className = 'rounded-xl px-4 py-3 text-sm font-bold md:col-span-2 bg-green-50 text-green-900';
+      status.textContent = 'Enviando consulta...';
+    }
+
+    try {
+      if (!isSupabaseConfigured) throw new Error('config');
+      const { error } = await supabase!.from('leads_diconsa').insert(lead);
+      if (error) throw error;
+      if (status) {
+        status.className = 'rounded-xl px-4 py-3 text-sm font-bold md:col-span-2 bg-green-100 text-green-900';
+        status.textContent = '¡Gracias! Tu consulta fue registrada.';
+      }
+      form.reset();
+    } catch {
+      if (status) {
+        status.className = 'rounded-xl px-4 py-3 text-sm font-bold md:col-span-2 bg-red-100 text-red-800';
+        status.textContent = 'No pudimos enviar tu consulta. Escríbenos directamente por WhatsApp.';
+      }
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+</script>
