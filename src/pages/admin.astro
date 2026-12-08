@@ -10,7 +10,7 @@ import Layout from '../layouts/Layout.astro';
           <p class="text-sm font-bold text-green-700">Diconsa Iquinuapa</p>
           <h1 class="text-3xl font-black">Administración de productos</h1>
         </div>
-        <a href="/" class="text-sm font-bold text-slate-600 hover:text-green-800">← Sitio público</a>
+        <a href={import.meta.env.BASE_URL} class="text-sm font-bold text-slate-600 hover:text-green-800">← Sitio público</a>
       </header>
 
       <section id="login-panel" class="mx-auto max-w-md rounded-2xl bg-white p-6 shadow-sm">
@@ -30,7 +30,7 @@ import Layout from '../layouts/Layout.astro';
       <section id="admin-panel" class="hidden">
         <div class="grid gap-6 lg:grid-cols-[380px_1fr]">
           <form id="product-form" class="h-fit rounded-2xl bg-white p-5 shadow-sm">
-            <h2 class="text-xl font-black">Nuevo / editar producto</h2>
+            <h2 id="form-title" class="text-xl font-black">Nuevo producto</h2>
             <input name="id" type="hidden" />
             <div class="mt-4 space-y-3">
               <label class="block text-sm font-bold">Nombre<input name="name" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
@@ -41,11 +41,15 @@ import Layout from '../layouts/Layout.astro';
                   <option>Despensa Básica</option><option>Lácteos</option><option>Bebidas</option><option>Frutas y Verduras</option><option>Artículos de Limpieza</option>
                 </select>
               </label>
-              <label class="block text-sm font-bold">Imagen WebP
+              <label class="block text-sm font-bold">Imagen del producto
                 <input name="image" type="file" accept="image/webp,image/jpeg,image/png" class="mt-1 w-full text-sm" />
               </label>
+              <div id="image-preview" class="hidden">
+                <img id="image-preview-img" alt="Vista previa del producto" class="h-28 w-full rounded-lg bg-slate-100 object-contain" />
+                <p id="image-preview-label" class="mt-1 text-xs text-slate-500"></p>
+              </div>
               <label class="flex items-center gap-2 text-sm font-bold"><input name="active" type="checkbox" checked /> Visible en catálogo</label>
-              <button class="w-full rounded-lg bg-green-800 px-4 py-3 font-black text-white">Guardar producto</button>
+              <button id="save-product" class="w-full rounded-lg bg-green-800 px-4 py-3 font-black text-white">Guardar producto</button>
               <button id="clear-form" type="button" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold">Limpiar</button>
             </div>
             <p id="product-status" role="status" class="mt-3 text-sm"></p>
@@ -53,10 +57,25 @@ import Layout from '../layouts/Layout.astro';
 
           <div class="overflow-hidden rounded-2xl bg-white shadow-sm">
             <div class="flex items-center justify-between border-b px-5 py-4">
-              <h2 class="text-xl font-black">Catálogo</h2>
-              <button id="logout" type="button" class="text-sm font-bold text-red-700">Cerrar sesión</button>
+              <div>
+                <h2 class="text-xl font-black">Productos publicados</h2>
+                <p id="product-count" class="mt-1 text-sm text-slate-500"></p>
+              </div>
+              <div class="flex items-center gap-3">
+                <button id="refresh-products" type="button" class="text-sm font-bold text-green-800 hover:underline">Actualizar</button>
+                <button id="logout" type="button" class="text-sm font-bold text-red-700">Cerrar sesión</button>
+              </div>
             </div>
-            <div id="product-list" class="divide-y"></div>
+            <div class="flex flex-col gap-3 border-b px-5 py-4 sm:flex-row">
+              <input id="product-search" type="search" placeholder="Buscar producto..." aria-label="Buscar producto" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm sm:flex-1" />
+              <select id="product-filter" aria-label="Filtrar productos" class="rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                <option value="all">Todos</option>
+                <option value="published">Publicados</option>
+                <option value="hidden">Ocultos</option>
+              </select>
+            </div>
+            <p id="list-status" role="status" class="px-5 py-3 text-sm text-slate-600"></p>
+            <div id="product-list" class="grid gap-4 p-5 sm:grid-cols-2"></div>
           </div>
         </div>
       </section>
@@ -74,23 +93,94 @@ import Layout from '../layouts/Layout.astro';
   const productForm = document.querySelector<HTMLFormElement>('#product-form');
   const productStatus = document.querySelector<HTMLElement>('#product-status');
   const productList = document.querySelector<HTMLElement>('#product-list');
+  const listStatus = document.querySelector<HTMLElement>('#list-status');
+  const productCount = document.querySelector<HTMLElement>('#product-count');
+  const productSearch = document.querySelector<HTMLInputElement>('#product-search');
+  const productFilter = document.querySelector<HTMLSelectElement>('#product-filter');
+  const imageInput = productForm?.elements.namedItem('image') as HTMLInputElement | null;
+  const imagePreview = document.querySelector<HTMLElement>('#image-preview');
+  const imagePreviewImg = document.querySelector<HTMLImageElement>('#image-preview-img');
+  const imagePreviewLabel = document.querySelector<HTMLElement>('#image-preview-label');
+  const saveButton = document.querySelector<HTMLButtonElement>('#save-product');
+  const formTitle = document.querySelector<HTMLElement>('#form-title');
+  let products: Array<{
+    id: number;
+    name: string;
+    presentation: string | null;
+    price: number;
+    category: string;
+    image_url: string | null;
+    active: boolean;
+  }> = [];
 
   if (!isSupabaseConfigured) {
     if (loginStatus) loginStatus.textContent = 'Falta configurar PUBLIC_SUPABASE_URL y PUBLIC_SUPABASE_ANON_KEY.';
   }
 
-  async function loadProducts() {
-    const { data, error } = await supabase!.from('products').select('*').order('sort_order');
-    if (error) { if (productStatus) productStatus.textContent = error.message; return; }
-    if (!productList) return;
-    productList.innerHTML = (data ?? []).map((product) => `
-      <div class="flex items-center gap-3 px-5 py-4">
-        ${product.image_url ? `<img src="${product.image_url}" alt="" class="h-14 w-14 rounded-lg object-cover" />` : '<div class="h-14 w-14 rounded-lg bg-green-50"></div>'}
-        <div class="min-w-0 flex-1"><strong class="block truncate">${product.name}</strong><small class="text-slate-500">${product.category} · $${Number(product.price).toFixed(2)} · ${product.active ? 'Visible' : 'Oculto'}</small></div>
-        <button type="button" data-edit="${product.id}" class="rounded-lg border px-3 py-2 text-xs font-bold">Editar</button>
-        <button type="button" data-delete="${product.id}" class="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700">Eliminar</button>
-      </div>
+  function escapeHtml(value: string) {
+    return value.replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[character] ?? character);
+  }
+
+  function renderProducts() {
+    if (!productList || !productFilter || !productSearch) return;
+    const filter = productFilter.value;
+    const query = productSearch.value.trim().toLocaleLowerCase();
+    const filteredProducts = products.filter((product) => {
+      const matchesStatus = filter === 'all' || (filter === 'published' ? product.active : !product.active);
+      return matchesStatus && `${product.name} ${product.category} ${product.presentation ?? ''}`.toLocaleLowerCase().includes(query);
+    });
+
+    if (productCount) {
+      const published = products.filter((product) => product.active).length;
+      productCount.textContent = `${published} publicados · ${products.length - published} ocultos`;
+    }
+
+    if (!filteredProducts.length) {
+      productList.innerHTML = `<p class="rounded-xl bg-slate-50 p-5 text-sm text-slate-600 sm:col-span-2">${products.length ? 'No hay productos que coincidan con la búsqueda.' : 'Todavía no hay productos. Usa el formulario para agregar el primero.'}</p>`;
+      return;
+    }
+
+    productList.innerHTML = filteredProducts.map((product) => `
+      <article class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        ${product.image_url
+          ? `<img src="${escapeHtml(product.image_url)}" alt="${escapeHtml(product.name)}" loading="lazy" class="h-36 w-full bg-slate-100 object-cover" />`
+          : '<div class="grid h-36 place-items-center bg-green-50 text-4xl" aria-hidden="true">🛒</div>'}
+        <div class="p-4">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="truncate font-black">${escapeHtml(product.name)}</h3>
+              <p class="mt-1 text-sm text-slate-500">${escapeHtml(product.presentation ?? '')}</p>
+              <p class="mt-2 text-sm font-bold text-green-900">$${Number(product.price).toFixed(2)}</p>
+            </div>
+            <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${product.active ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'}">${product.active ? 'Publicado' : 'Oculto'}</span>
+          </div>
+          <p class="mt-2 text-xs text-slate-500">${escapeHtml(product.category)}</p>
+          <div class="mt-4 flex gap-2">
+            <button type="button" data-edit="${product.id}" class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold hover:bg-slate-50">Editar</button>
+            <button type="button" data-toggle="${product.id}" class="flex-1 rounded-lg px-3 py-2 text-sm font-bold ${product.active ? 'bg-amber-50 text-amber-800 hover:bg-amber-100' : 'bg-green-50 text-green-800 hover:bg-green-100'}">${product.active ? 'Ocultar' : 'Publicar'}</button>
+          </div>
+        </div>
+      </article>
     `).join('');
+  }
+
+  async function loadProducts() {
+    if (!supabase) return;
+    if (listStatus) listStatus.textContent = 'Cargando productos...';
+    const { data, error } = await supabase.from('products').select('*').order('sort_order');
+    if (error) {
+      if (listStatus) listStatus.textContent = `No se pudieron cargar los productos: ${error.message}`;
+      return;
+    }
+    products = data ?? [];
+    if (listStatus) listStatus.textContent = '';
+    renderProducts();
   }
 
   async function showAdmin() {
@@ -100,7 +190,9 @@ import Layout from '../layouts/Layout.astro';
   }
 
   supabase?.auth.onAuthStateChange((_, session) => {
-    if (session) showAdmin(); else {
+    if (session) {
+      queueMicrotask(() => { void showAdmin(); });
+    } else {
       if (loginPanel) loginPanel.classList.remove('hidden');
       if (adminPanel) adminPanel.classList.add('hidden');
     }
@@ -108,93 +200,121 @@ import Layout from '../layouts/Layout.astro';
 
   loginForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!supabase) return;
+    const submit = loginForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (submit) submit.disabled = true;
     const data = new FormData(loginForm);
-    const { error } = await supabase!.auth.signInWithPassword({
-      email: String(data.get('email')),
-      password: String(data.get('password'))
-    });
-    if (loginStatus) loginStatus.textContent = error?.message ?? '';
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: String(data.get('email')),
+        password: String(data.get('password'))
+      });
+      if (loginStatus) loginStatus.textContent = error?.message ?? '';
+    } catch (error) {
+      if (loginStatus) loginStatus.textContent = error instanceof Error ? error.message : 'No se pudo iniciar sesión.';
+    } finally {
+      if (submit) submit.disabled = false;
+    }
   });
 
   document.querySelector('#logout')?.addEventListener('click', () => supabase?.auth.signOut());
 
-  supabase?.auth.getSession().then(({ data }) => {
-    if (data.session) showAdmin();
+  document.querySelector('#refresh-products')?.addEventListener('click', () => { void loadProducts(); });
+  productSearch?.addEventListener('input', renderProducts);
+  productFilter?.addEventListener('change', renderProducts);
+
+  imageInput?.addEventListener('change', () => {
+    const file = imageInput.files?.[0];
+    if (!file || !imagePreview || !imagePreviewImg || !imagePreviewLabel) return;
+    imagePreviewImg.src = URL.createObjectURL(file);
+    imagePreviewLabel.textContent = `Nueva imagen: ${file.name}`;
+    imagePreview.classList.remove('hidden');
   });
 
   productForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!supabase) return;
 
+    if (saveButton) saveButton.disabled = true;
     const data = new FormData(productForm);
     const id = String(data.get('id') ?? '');
-    const file = data.get('image') as File;
+    const file = data.get('image');
     let imageUrl = '';
 
-    if (file && file.size > 0) {
-      if (productStatus) productStatus.textContent = 'Subiendo imagen...';
-      const extension = file.name.split('.').pop()?.toLowerCase() || 'webp';
-      const fileName = `${crypto.randomUUID()}.${extension}`;
-      const { error: uploadError } = await supabase.storage.from('product-images').upload(fileName, file, {
-        upsert: false,
-        contentType: file.type
-      });
-      if (uploadError) {
-        if (productStatus) productStatus.textContent = uploadError.message;
-        return;
+    try {
+      if (file instanceof File && file.size > 0) {
+        if (productStatus) productStatus.textContent = 'Subiendo imagen...';
+        const extension = file.name.split('.').pop()?.toLowerCase() || 'webp';
+        const fileName = `${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from('product-images').upload(fileName, file, {
+          upsert: false,
+          contentType: file.type
+        });
+        if (uploadError) throw uploadError;
+        imageUrl = supabase.storage.from('product-images').getPublicUrl(fileName).data.publicUrl;
       }
-      imageUrl = supabase.storage.from('product-images').getPublicUrl(fileName).data.publicUrl;
+
+      const product = {
+        name: String(data.get('name')).trim(),
+        presentation: String(data.get('presentation')).trim(),
+        price: Number(data.get('price')),
+        category: String(data.get('category')),
+        active: data.get('active') === 'on',
+        ...(imageUrl ? { image_url: imageUrl } : {})
+      };
+
+      const result = id
+        ? await supabase.from('products').update(product).eq('id', id)
+        : await supabase.from('products').insert(product);
+
+      if (result.error) throw result.error;
+      if (productStatus) productStatus.textContent = 'Producto guardado correctamente.';
+      productForm.reset();
+      (productForm.elements.namedItem('active') as HTMLInputElement).checked = true;
+      if (imagePreview) imagePreview.classList.add('hidden');
+      if (formTitle) formTitle.textContent = 'Nuevo producto';
+      if (saveButton) saveButton.textContent = 'Guardar producto';
+      await loadProducts();
+    } catch (error) {
+      if (productStatus) productStatus.textContent = error instanceof Error ? error.message : 'No se pudo guardar el producto.';
+    } finally {
+      if (saveButton) saveButton.disabled = false;
     }
-
-    const product = {
-      name: String(data.get('name')).trim(),
-      presentation: String(data.get('presentation')).trim(),
-      price: Number(data.get('price')),
-      category: String(data.get('category')),
-      active: data.get('active') === 'on',
-      ...(imageUrl ? { image_url: imageUrl } : {})
-    };
-
-    const result = id
-      ? await supabase.from('products').update(product).eq('id', id)
-      : await supabase.from('products').insert(product);
-
-    if (result.error) {
-      if (productStatus) productStatus.textContent = result.error.message;
-      return;
-    }
-
-    if (productStatus) productStatus.textContent = 'Producto guardado correctamente.';
-    productForm.reset();
-    (productForm.elements.namedItem('active') as HTMLInputElement).checked = true;
-    await loadProducts();
   });
 
   productList?.addEventListener('click', async (event) => {
     const target = event.target as HTMLElement;
     const editButton = target.closest('[data-edit]') as HTMLElement | null;
-    const deleteButton = target.closest('[data-delete]') as HTMLElement | null;
+    const toggleButton = target.closest('[data-toggle]') as HTMLElement | null;
 
     if (editButton) {
-      const id = editButton.dataset.edit;
-      const { data } = await supabase!.from('products').select('*').eq('id', id).single();
-      if (data) {
-        (productForm.elements.namedItem('id') as HTMLInputElement).value = data.id;
-        (productForm.elements.namedItem('name') as HTMLInputElement).value = data.name;
-        (productForm.elements.namedItem('presentation') as HTMLInputElement).value = data.presentation ?? '';
-        (productForm.elements.namedItem('price') as HTMLInputElement).value = data.price;
-        (productForm.elements.namedItem('category') as HTMLSelectElement).value = data.category;
-        (productForm.elements.namedItem('active') as HTMLInputElement).checked = data.active;
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+      const product = products.find((item) => String(item.id) === editButton.dataset.edit);
+      if (!product || !productForm) return;
+      (productForm.elements.namedItem('id') as HTMLInputElement).value = String(product.id);
+      (productForm.elements.namedItem('name') as HTMLInputElement).value = product.name;
+      (productForm.elements.namedItem('presentation') as HTMLInputElement).value = product.presentation ?? '';
+      (productForm.elements.namedItem('price') as HTMLInputElement).value = String(product.price);
+      (productForm.elements.namedItem('category') as HTMLSelectElement).value = product.category;
+      (productForm.elements.namedItem('active') as HTMLInputElement).checked = product.active;
+      if (formTitle) formTitle.textContent = `Editar: ${product.name}`;
+      if (saveButton) saveButton.textContent = 'Guardar cambios';
+      if (product.image_url && imagePreview && imagePreviewImg && imagePreviewLabel) {
+        imagePreviewImg.src = product.image_url;
+        imagePreviewLabel.textContent = 'Imagen actual. Selecciona otra para reemplazarla.';
+        imagePreview.classList.remove('hidden');
       }
+      if (productStatus) productStatus.textContent = '';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    if (deleteButton) {
-      const id = deleteButton.dataset.delete;
-      if (!id || !window.confirm('¿Eliminar este producto?')) return;
-      const { error } = await supabase!.from('products').delete().eq('id', id);
+    if (toggleButton && supabase) {
+      const product = products.find((item) => String(item.id) === toggleButton.dataset.toggle);
+      if (!product) return;
+      toggleButton.disabled = true;
+      const { error } = await supabase.from('products').update({ active: !product.active }).eq('id', product.id);
       if (error) {
-        if (productStatus) productStatus.textContent = error.message;
+        if (listStatus) listStatus.textContent = `No se pudo actualizar la visibilidad: ${error.message}`;
+        toggleButton.disabled = false;
         return;
       }
       await loadProducts();
@@ -204,5 +324,18 @@ import Layout from '../layouts/Layout.astro';
   document.querySelector('#clear-form')?.addEventListener('click', () => {
     productForm?.reset();
     (productForm?.elements.namedItem('active') as HTMLInputElement).checked = true;
+    (productForm?.elements.namedItem('id') as HTMLInputElement).value = '';
+    if (imagePreview) imagePreview.classList.add('hidden');
+    if (formTitle) formTitle.textContent = 'Nuevo producto';
+    if (saveButton) saveButton.textContent = 'Guardar producto';
+    if (productStatus) productStatus.textContent = '';
+  });
+
+  supabase?.auth.getSession().then(({ data, error }) => {
+    if (error) {
+      if (loginStatus) loginStatus.textContent = error.message;
+      return;
+    }
+    if (data.session) void showAdmin();
   });
 </script>
