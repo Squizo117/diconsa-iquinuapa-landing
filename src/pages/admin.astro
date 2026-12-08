@@ -1,5 +1,8 @@
 ---
 import Layout from '../layouts/Layout.astro';
+const baseUrl = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
 ---
 
 <Layout title="Administración | Diconsa Iquinuapa">
@@ -10,7 +13,7 @@ import Layout from '../layouts/Layout.astro';
           <p class="text-sm font-bold text-green-700">Diconsa Iquinuapa</p>
           <h1 class="text-3xl font-black">Administración de productos</h1>
         </div>
-        <a href={import.meta.env.BASE_URL} class="text-sm font-bold text-slate-600 hover:text-green-800">← Sitio público</a>
+        <a href={baseUrl} class="text-sm font-bold text-slate-600 hover:text-green-800">← Sitio público</a>
       </header>
 
       <section id="login-panel" class="mx-auto max-w-md rounded-2xl bg-white p-6 shadow-sm">

@@ -1,3 +1,9 @@
+---
+const baseUrl = import.meta.env.BASE_URL.endsWith('/')
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
+---
+
 <footer class="bg-slate-950 text-slate-300">
   <div class="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
     <div>
@@ -5,9 +11,9 @@
       <p class="mt-1 text-sm">Propietaria: Mariana Escalante Dominguez</p>
     </div>
     <nav class="flex flex-wrap gap-5 text-sm" aria-label="Enlaces legales y sociales">
-      <a href={`${import.meta.env.BASE_URL}aviso-de-privacidad`} class="hover:text-white">Aviso de Privacidad</a>
-      <a href={`${import.meta.env.BASE_URL}terminos`} class="hover:text-white">Términos de Uso</a>
-      <a href={`${import.meta.env.BASE_URL}admin`} class="hover:text-white">Administración</a>
+      <a href={`${baseUrl}aviso-de-privacidad`} class="hover:text-white">Aviso de Privacidad</a>
+      <a href={`${baseUrl}terminos`} class="hover:text-white">Términos de Uso</a>
+      <a href={`${baseUrl}admin`} class="hover:text-white">Administración</a>
     </nav>
   </div>
 </footer>
