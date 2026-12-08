@@ -26,24 +26,82 @@ const whatsappUrl = 'https://wa.me/529141224239?text=Hola%2C%20me%20gustar%C3%AD
       <div class="flex items-center justify-between">
         <div>
           <p class="text-sm font-bold text-yellow-300">Promociones vigentes</p>
-          <h2 class="mt-1 text-2xl font-black">Diciembre</h2>
+          <h2 class="mt-1 text-2xl font-black">Ofertas para tu hogar</h2>
         </div>
-        <span class="rounded-full bg-white px-3 py-1 text-xs font-black text-green-900">MES</span>
+        <span class="rounded-full bg-white px-3 py-1 text-xs font-black text-green-900">HOY</span>
       </div>
-      <ul class="mt-6 space-y-3">
-        <li class="flex items-center justify-between rounded-2xl bg-white p-4 text-green-950">
-          <div><strong>Paquete de despensa</strong><p class="text-xs text-slate-500">Maíz, frijol, arroz y aceite</p></div>
-          <strong class="text-lg">$249</strong>
-        </li>
-        <li class="flex items-center justify-between rounded-2xl bg-white p-4 text-green-950">
-          <div><strong>Leche 1 L</strong><p class="text-xs text-slate-500">Presentación seleccionada</p></div>
-          <strong class="text-lg">$26</strong>
-        </li>
-        <li class="flex items-center justify-between rounded-2xl bg-white p-4 text-green-950">
-          <div><strong>Arroz 1 kg</strong><p class="text-xs text-slate-500">Calidad canasta básica</p></div>
-          <strong class="text-lg">$31</strong>
-        </li>
-      </ul>
+      <p id="promotions-status" class="mt-6 text-sm text-green-50" role="status" aria-live="polite">Cargando promociones...</p>
+      <ul id="promotions-list" class="mt-3 space-y-3"></ul>
     </aside>
   </div>
 </section>
+
+<script>
+  import { isSupabaseConfigured, supabase } from '../lib/supabase';
+
+  const status = document.querySelector<HTMLElement>('#promotions-status');
+  const list = document.querySelector<HTMLUListElement>('#promotions-list');
+
+  function escapeHtml(value: string) {
+    return value.replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[character] ?? character);
+  }
+
+  async function loadPromotions() {
+    if (!isSupabaseConfigured || !supabase || !list || !status) {
+      if (status) status.textContent = 'Consulta las promociones disponibles directamente por WhatsApp.';
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from('promotions')
+      .select('id, title, description, price, starts_at, ends_at')
+      .eq('active', true)
+      .order('sort_order')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      status.textContent = 'No pudimos cargar las promociones. Consulta las ofertas por WhatsApp.';
+      return;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const currentPromotions = (data ?? []).filter((promotion) =>
+      (!promotion.starts_at || promotion.starts_at <= today) &&
+      (!promotion.ends_at || promotion.ends_at >= today)
+    );
+
+    if (!currentPromotions.length) {
+      status.textContent = 'Por ahora no hay promociones publicadas. Consulta nuestras ofertas por WhatsApp.';
+      return;
+    }
+
+    status.textContent = '';
+    list.innerHTML = currentPromotions.map((promotion) => {
+      const title = escapeHtml(promotion.title);
+      const description = promotion.description ? escapeHtml(promotion.description) : '';
+      const price = promotion.price === null
+        ? 'Consultar'
+        : `$${Number(promotion.price).toFixed(2)}`;
+      const message = encodeURIComponent(`Hola, quiero consultar la promoción: ${promotion.title}`);
+
+      return `
+        <li class="flex items-center justify-between gap-3 rounded-2xl bg-white p-4 text-green-950">
+          <div class="min-w-0">
+            <strong class="block">${title}</strong>
+            ${description ? `<p class="mt-1 text-xs text-slate-500">${description}</p>` : ''}
+            <a href="https://wa.me/529141224239?text=${message}" target="_blank" rel="noopener noreferrer" class="mt-2 inline-block text-xs font-bold text-green-800 underline">Consultar promoción</a>
+          </div>
+          <strong class="shrink-0 text-lg">${price}</strong>
+        </li>
+      `;
+    }).join('');
+  }
+
+  void loadPromotions();
+</script>

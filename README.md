@@ -21,6 +21,10 @@ Ejecuta el archivo `supabase/schema.sql` desde el editor SQL de Supabase. Este c
 - Bucket público `product-images`.
 - Políticas básicas de lectura pública y administración autenticada.
 
+Para habilitar la administración de promociones, ejecuta también `supabase/promotions.sql`
+desde el editor SQL. Las promociones activas y dentro de sus fechas de vigencia aparecerán
+automáticamente en el apartado de inicio.
+
 Después crea un usuario desde Authentication > Users. Ese correo y contraseña permitirán entrar en `/admin`.
 
 ## Comandos

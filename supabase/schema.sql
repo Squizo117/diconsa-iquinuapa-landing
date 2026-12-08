@@ -26,6 +26,11 @@ create table if not exists public.products (
   created_at timestamptz not null default now()
 );
 
+grant usage on schema public to anon, authenticated;
+grant insert on public.leads_diconsa to anon, authenticated;
+grant select on public.products to anon, authenticated;
+grant insert, update, delete on public.products to authenticated;
+
 alter table public.products enable row level security;
 
 create policy "Public can read active products"
