@@ -30,3 +30,9 @@ npm run dev
 npm run build
 npm run preview
 ```
+
+## Publicación en GitHub Pages
+
+El repositorio incluye un flujo de despliegue automático. Registra los secretos
+`PUBLIC_SUPABASE_URL` y `PUBLIC_SUPABASE_ANON_KEY` en **Settings > Secrets and variables > Actions**
+y cada actualización de la rama `main` publicará el sitio automáticamente.
