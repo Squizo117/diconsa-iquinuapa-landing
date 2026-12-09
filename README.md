@@ -28,6 +28,8 @@ automáticamente en el apartado de inicio.
 Para habilitar el buscador del catálogo y los avisos de llegadas/novedades, ejecuta
 `supabase/store-updates.sql` desde el editor SQL. El catálogo incluye búsqueda por texto
 combinable con los filtros de categoría.
+Si ya habías ejecutado una versión anterior de este archivo, vuelve a ejecutar la versión
+actualizada para añadir el campo de imagen y el bucket de fotos para novedades.
 
 Después crea un usuario desde Authentication > Users. Ese correo y contraseña permitirán entrar en `/admin`.
 

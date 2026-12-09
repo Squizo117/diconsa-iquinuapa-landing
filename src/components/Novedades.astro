@@ -32,7 +32,7 @@
 
     const { data, error } = await supabase
       .from('store_updates')
-      .select('title, message, starts_at, ends_at')
+      .select('title, message, image_url, starts_at, ends_at')
       .eq('active', true)
       .order('sort_order')
       .order('created_at', { ascending: false });
@@ -49,6 +49,7 @@
 
     list.innerHTML = currentUpdates.map((update) => `
       <li class="rounded-xl bg-yellow-50 px-4 py-3">
+        ${update.image_url ? `<img src="${escapeHtml(update.image_url)}" alt="${escapeHtml(update.title)}" loading="lazy" class="mb-3 max-h-64 w-full rounded-lg bg-white object-cover" />` : ''}
         <h3 class="font-black text-green-950">${escapeHtml(update.title)}</h3>
         <p class="mt-1 text-sm leading-relaxed text-slate-700">${escapeHtml(update.message)}</p>
       </li>

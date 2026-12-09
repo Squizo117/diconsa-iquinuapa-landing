@@ -12,6 +12,9 @@ create table if not exists public.store_updates (
   )
 );
 
+alter table public.store_updates
+  add column if not exists image_url text;
+
 alter table public.store_updates enable row level security;
 
 grant usage on schema public to anon, authenticated;
@@ -32,3 +35,36 @@ create policy "Authenticated admins can manage store updates"
   to authenticated
   using (true)
   with check (true);
+
+insert into storage.buckets (id, name, public)
+values ('store-update-images', 'store-update-images', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "Public can view store update images" on storage.objects;
+create policy "Public can view store update images"
+  on storage.objects
+  for select
+  to anon, authenticated
+  using (bucket_id = 'store-update-images');
+
+drop policy if exists "Authenticated admins can upload store update images" on storage.objects;
+create policy "Authenticated admins can upload store update images"
+  on storage.objects
+  for insert
+  to authenticated
+  with check (bucket_id = 'store-update-images');
+
+drop policy if exists "Authenticated admins can update store update images" on storage.objects;
+create policy "Authenticated admins can update store update images"
+  on storage.objects
+  for update
+  to authenticated
+  using (bucket_id = 'store-update-images')
+  with check (bucket_id = 'store-update-images');
+
+drop policy if exists "Authenticated admins can delete store update images" on storage.objects;
+create policy "Authenticated admins can delete store update images"
+  on storage.objects
+  for delete
+  to authenticated
+  using (bucket_id = 'store-update-images');

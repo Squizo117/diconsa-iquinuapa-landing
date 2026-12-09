@@ -147,6 +147,18 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
                 <label class="block text-sm font-bold">Mensaje
                   <textarea name="message" required maxlength="300" rows="3" class="mt-1 w-full resize-y rounded-lg border border-slate-300 px-3 py-2" placeholder="Comparte qué llegó, cuándo estará disponible u otra novedad."></textarea>
                 </label>
+                <label class="block text-sm font-bold">Foto del aviso (opcional)
+                  <input name="image" type="file" accept="image/webp,image/jpeg,image/png" class="mt-1 w-full text-sm" />
+                  <span class="mt-1 block text-xs font-normal text-slate-500">Formatos JPG, PNG o WebP; máximo 5 MB.</span>
+                </label>
+                <div id="update-image-preview" class="hidden">
+                  <img id="update-image-preview-img" alt="Vista previa de la imagen de la novedad" class="h-36 w-full rounded-lg bg-slate-100 object-contain" />
+                  <p id="update-image-preview-label" class="mt-1 text-xs text-slate-500"></p>
+                  <label id="remove-update-image-wrap" class="mt-2 hidden items-center gap-2 text-sm font-bold text-red-700">
+                    <input name="remove_image" type="checkbox" />
+                    Quitar foto actual
+                  </label>
+                </div>
                 <div class="grid grid-cols-2 gap-3">
                   <label class="block text-sm font-bold">Mostrar desde
                     <input name="starts_at" type="date" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2" />
@@ -217,6 +229,12 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
   const updateList = document.querySelector<HTMLElement>('#update-list');
   const updateCount = document.querySelector<HTMLElement>('#update-count');
   const saveUpdateButton = document.querySelector<HTMLButtonElement>('#save-update');
+  const updateImageInput = updateForm?.elements.namedItem('image') as HTMLInputElement | null;
+  const updateImagePreview = document.querySelector<HTMLElement>('#update-image-preview');
+  const updateImagePreviewImg = document.querySelector<HTMLImageElement>('#update-image-preview-img');
+  const updateImagePreviewLabel = document.querySelector<HTMLElement>('#update-image-preview-label');
+  const removeUpdateImageWrap = document.querySelector<HTMLElement>('#remove-update-image-wrap');
+  let updatePreviewObjectUrl: string | null = null;
   let editingPromotionId: number | null = null;
   let editingUpdateId: number | null = null;
   let promotions: Array<{
@@ -232,6 +250,7 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
     id: number;
     title: string;
     message: string;
+    image_url: string | null;
     active: boolean;
     starts_at: string | null;
     ends_at: string | null;
@@ -368,6 +387,7 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
 
     updateList.innerHTML = storeUpdates.map((update) => `
       <article class="rounded-xl border border-slate-200 p-4">
+        ${update.image_url ? `<img src="${escapeHtml(update.image_url)}" alt="${escapeHtml(update.title)}" loading="lazy" class="mb-3 h-36 w-full rounded-lg bg-slate-100 object-cover" />` : ''}
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <h4 class="font-black">${escapeHtml(update.title)}</h4>
@@ -401,6 +421,13 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
   function resetUpdateForm() {
     updateForm?.reset();
     editingUpdateId = null;
+    if (updatePreviewObjectUrl) URL.revokeObjectURL(updatePreviewObjectUrl);
+    updatePreviewObjectUrl = null;
+    if (updateImagePreview) updateImagePreview.classList.add('hidden');
+    if (removeUpdateImageWrap) {
+      removeUpdateImageWrap.classList.add('hidden');
+      removeUpdateImageWrap.classList.remove('flex');
+    }
     (updateForm?.elements.namedItem('active') as HTMLInputElement).checked = true;
     if (updateFormTitle) updateFormTitle.textContent = 'Nueva novedad';
     if (saveUpdateButton) saveUpdateButton.textContent = 'Guardar novedad';
@@ -478,6 +505,20 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
     imagePreviewImg.src = URL.createObjectURL(file);
     imagePreviewLabel.textContent = `Nueva imagen: ${file.name}`;
     imagePreview.classList.remove('hidden');
+  });
+
+  updateImageInput?.addEventListener('change', () => {
+    const file = updateImageInput.files?.[0];
+    if (!file || !updateImagePreview || !updateImagePreviewImg || !updateImagePreviewLabel) return;
+    if (updatePreviewObjectUrl) URL.revokeObjectURL(updatePreviewObjectUrl);
+    updatePreviewObjectUrl = URL.createObjectURL(file);
+    updateImagePreviewImg.src = updatePreviewObjectUrl;
+    updateImagePreviewLabel.textContent = `Nueva foto: ${file.name}`;
+    updateImagePreview.classList.remove('hidden');
+    if (removeUpdateImageWrap) {
+      removeUpdateImageWrap.classList.add('hidden');
+      removeUpdateImageWrap.classList.remove('flex');
+    }
   });
 
   productForm?.addEventListener('submit', async (event) => {
@@ -657,6 +698,7 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
     if (saveUpdateButton) saveUpdateButton.disabled = true;
 
     const data = new FormData(updateForm);
+    const imageFile = data.get('image');
     const startsAt = String(data.get('starts_at')).trim() || null;
     const endsAt = String(data.get('ends_at')).trim() || null;
     if (startsAt && endsAt && endsAt < startsAt) {
@@ -665,15 +707,36 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
       return;
     }
 
-    const update = {
-      title: String(data.get('title')).trim(),
-      message: String(data.get('message')).trim(),
-      starts_at: startsAt,
-      ends_at: endsAt,
-      active: data.get('active') === 'on'
-    };
-
     try {
+      const currentUpdate = editingUpdateId === null
+        ? null
+        : storeUpdates.find((item) => item.id === editingUpdateId);
+      let imageUrl = data.get('remove_image') === 'on' ? null : currentUpdate?.image_url ?? null;
+
+      if (imageFile instanceof File && imageFile.size > 0) {
+        if (!imageFile.type.startsWith('image/')) throw new Error('Selecciona un archivo de imagen válido.');
+        if (imageFile.size > 5 * 1024 * 1024) throw new Error('La imagen debe pesar 5 MB o menos.');
+
+        if (updateFormStatus) updateFormStatus.textContent = 'Subiendo foto...';
+        const extension = imageFile.name.split('.').pop()?.toLowerCase() || 'jpg';
+        const fileName = `store-updates/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from('store-update-images').upload(fileName, imageFile, {
+          upsert: false,
+          contentType: imageFile.type
+        });
+        if (uploadError) throw uploadError;
+        imageUrl = supabase.storage.from('store-update-images').getPublicUrl(fileName).data.publicUrl;
+      }
+
+      const update = {
+        title: String(data.get('title')).trim(),
+        message: String(data.get('message')).trim(),
+        image_url: imageUrl,
+        starts_at: startsAt,
+        ends_at: endsAt,
+        active: data.get('active') === 'on'
+      };
+
       const updatingExisting = editingUpdateId !== null;
       const result = updatingExisting
         ? await supabase.from('store_updates').update(update).eq('id', editingUpdateId)
@@ -684,6 +747,7 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
       if (updateFormStatus) updateFormStatus.textContent = updatingExisting
         ? 'Cambios de la novedad guardados.'
         : 'Novedad creada correctamente.';
+      if (updateImageInput) updateImageInput.value = '';
       await loadStoreUpdates();
     } catch (error) {
       if (updateFormStatus) updateFormStatus.textContent = error instanceof Error ? error.message : 'No se pudo guardar la novedad.';
@@ -704,9 +768,28 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
       editingUpdateId = update.id;
       (updateForm.elements.namedItem('title') as HTMLInputElement).value = update.title;
       (updateForm.elements.namedItem('message') as HTMLTextAreaElement).value = update.message;
+      if (updateImageInput) updateImageInput.value = '';
       (updateForm.elements.namedItem('starts_at') as HTMLInputElement).value = update.starts_at ?? '';
       (updateForm.elements.namedItem('ends_at') as HTMLInputElement).value = update.ends_at ?? '';
       (updateForm.elements.namedItem('active') as HTMLInputElement).checked = update.active;
+      (updateForm.elements.namedItem('remove_image') as HTMLInputElement).checked = false;
+      if (updatePreviewObjectUrl) URL.revokeObjectURL(updatePreviewObjectUrl);
+      updatePreviewObjectUrl = null;
+      if (update.image_url && updateImagePreview && updateImagePreviewImg && updateImagePreviewLabel) {
+        updateImagePreviewImg.src = update.image_url;
+        updateImagePreviewLabel.textContent = 'Foto actual. Selecciona otra para reemplazarla.';
+        updateImagePreview.classList.remove('hidden');
+        if (removeUpdateImageWrap) {
+          removeUpdateImageWrap.classList.remove('hidden');
+          removeUpdateImageWrap.classList.add('flex');
+        }
+      } else {
+        if (updateImagePreview) updateImagePreview.classList.add('hidden');
+        if (removeUpdateImageWrap) {
+          removeUpdateImageWrap.classList.add('hidden');
+          removeUpdateImageWrap.classList.remove('flex');
+        }
+      }
       if (updateFormTitle) updateFormTitle.textContent = `Editar: ${update.title}`;
       if (saveUpdateButton) saveUpdateButton.textContent = 'Guardar cambios';
       if (updateFormStatus) updateFormStatus.textContent = '';
