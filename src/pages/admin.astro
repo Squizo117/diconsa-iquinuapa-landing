@@ -131,6 +131,52 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
               <div id="promotion-list" class="grid gap-4 p-5 sm:grid-cols-2"></div>
             </div>
           </div>
+
+          <div class="mb-5 mt-10">
+            <p class="text-sm font-bold uppercase tracking-wide text-green-700">Avisos para clientes</p>
+            <h2 class="text-2xl font-black">Administrar novedades de tienda</h2>
+            <p class="mt-1 text-sm text-slate-600">Anuncia productos nuevos o cuándo llega mercancía. Los avisos vigentes aparecerán debajo del inicio.</p>
+          </div>
+          <div class="grid gap-6 lg:grid-cols-[380px_1fr]">
+            <form id="update-form" class="h-fit rounded-2xl bg-white p-5 shadow-sm">
+              <h3 id="update-form-title" class="text-xl font-black">Nueva novedad</h3>
+              <div class="mt-4 space-y-3">
+                <label class="block text-sm font-bold">Título del aviso
+                  <input name="title" required maxlength="100" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="Ej. ¡Ya llegó el aceite!" />
+                </label>
+                <label class="block text-sm font-bold">Mensaje
+                  <textarea name="message" required maxlength="300" rows="3" class="mt-1 w-full resize-y rounded-lg border border-slate-300 px-3 py-2" placeholder="Comparte qué llegó, cuándo estará disponible u otra novedad."></textarea>
+                </label>
+                <div class="grid grid-cols-2 gap-3">
+                  <label class="block text-sm font-bold">Mostrar desde
+                    <input name="starts_at" type="date" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2" />
+                  </label>
+                  <label class="block text-sm font-bold">Mostrar hasta
+                    <input name="ends_at" type="date" class="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2" />
+                  </label>
+                </div>
+                <label class="flex items-center gap-2 text-sm font-bold"><input name="active" type="checkbox" checked /> Publicar novedad</label>
+                <button id="save-update" class="w-full rounded-lg bg-green-800 px-4 py-3 font-black text-white">Guardar novedad</button>
+                <button id="clear-update" type="button" class="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold">Cancelar / limpiar</button>
+              </div>
+              <p id="update-form-status" role="status" class="mt-3 text-sm"></p>
+            </form>
+
+            <div class="overflow-hidden rounded-2xl bg-white shadow-sm">
+              <div class="flex items-center justify-between border-b px-5 py-4">
+                <div>
+                  <h3 class="text-xl font-black">Novedades</h3>
+                  <p id="update-count" class="mt-1 text-sm text-slate-500"></p>
+                </div>
+                <div class="flex items-center gap-3">
+                  <button id="new-update" type="button" class="rounded-lg bg-green-800 px-3 py-2 text-sm font-bold text-white hover:bg-green-900">Nueva</button>
+                  <button id="refresh-updates" type="button" class="text-sm font-bold text-green-800 hover:underline">Actualizar</button>
+                </div>
+              </div>
+              <p id="update-list-status" role="status" class="px-5 py-3 text-sm text-slate-600"></p>
+              <div id="update-list" class="grid gap-4 p-5 sm:grid-cols-2"></div>
+            </div>
+          </div>
         </section>
       </section>
     </div>
@@ -164,12 +210,28 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
   const promotionList = document.querySelector<HTMLElement>('#promotion-list');
   const promotionCount = document.querySelector<HTMLElement>('#promotion-count');
   const savePromotionButton = document.querySelector<HTMLButtonElement>('#save-promotion');
+  const updateForm = document.querySelector<HTMLFormElement>('#update-form');
+  const updateFormTitle = document.querySelector<HTMLElement>('#update-form-title');
+  const updateFormStatus = document.querySelector<HTMLElement>('#update-form-status');
+  const updateListStatus = document.querySelector<HTMLElement>('#update-list-status');
+  const updateList = document.querySelector<HTMLElement>('#update-list');
+  const updateCount = document.querySelector<HTMLElement>('#update-count');
+  const saveUpdateButton = document.querySelector<HTMLButtonElement>('#save-update');
   let editingPromotionId: number | null = null;
+  let editingUpdateId: number | null = null;
   let promotions: Array<{
     id: number;
     title: string;
     description: string | null;
     price: number | null;
+    active: boolean;
+    starts_at: string | null;
+    ends_at: string | null;
+  }> = [];
+  let storeUpdates: Array<{
+    id: number;
+    title: string;
+    message: string;
     active: boolean;
     starts_at: string | null;
     ends_at: string | null;
@@ -294,6 +356,57 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
     if (promotionFormStatus) promotionFormStatus.textContent = '';
   }
 
+  function renderStoreUpdates() {
+    if (!updateList) return;
+    const published = storeUpdates.filter((update) => update.active).length;
+    if (updateCount) updateCount.textContent = `${published} publicadas · ${storeUpdates.length - published} ocultas`;
+
+    if (!storeUpdates.length) {
+      updateList.innerHTML = '<p class="rounded-xl bg-slate-50 p-5 text-sm text-slate-600 sm:col-span-2">Todavía no hay novedades. Publica un aviso cuando llegue mercancía o un producto nuevo.</p>';
+      return;
+    }
+
+    updateList.innerHTML = storeUpdates.map((update) => `
+      <article class="rounded-xl border border-slate-200 p-4">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h4 class="font-black">${escapeHtml(update.title)}</h4>
+            <p class="mt-1 whitespace-pre-line text-sm text-slate-600">${escapeHtml(update.message)}</p>
+          </div>
+          <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${update.active ? 'bg-green-100 text-green-800' : 'bg-slate-100 text-slate-600'}">${update.active ? 'Publicada' : 'Oculta'}</span>
+        </div>
+        <p class="mt-3 text-xs text-slate-500">Vigencia: ${update.starts_at ? escapeHtml(update.starts_at) : 'Desde ahora'} – ${update.ends_at ? escapeHtml(update.ends_at) : 'Sin fecha de término'}</p>
+        <div class="mt-4 flex gap-2">
+          <button type="button" data-update-edit="${update.id}" class="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold hover:bg-slate-50">Editar</button>
+          <button type="button" data-update-toggle="${update.id}" class="flex-1 rounded-lg px-3 py-2 text-sm font-bold ${update.active ? 'bg-amber-50 text-amber-800 hover:bg-amber-100' : 'bg-green-50 text-green-800 hover:bg-green-100'}">${update.active ? 'Ocultar' : 'Publicar'}</button>
+          <button type="button" data-update-delete="${update.id}" class="rounded-lg bg-red-50 px-3 py-2 text-sm font-bold text-red-700 hover:bg-red-100">Eliminar</button>
+        </div>
+      </article>
+    `).join('');
+  }
+
+  async function loadStoreUpdates() {
+    if (!supabase) return;
+    if (updateListStatus) updateListStatus.textContent = 'Cargando novedades...';
+    const { data, error } = await supabase.from('store_updates').select('*').order('sort_order').order('created_at', { ascending: false });
+    if (error) {
+      if (updateListStatus) updateListStatus.textContent = `No se pudieron cargar las novedades: ${error.message}. Verifica que ejecutaste supabase/store-updates.sql.`;
+      return;
+    }
+    storeUpdates = data ?? [];
+    if (updateListStatus) updateListStatus.textContent = '';
+    renderStoreUpdates();
+  }
+
+  function resetUpdateForm() {
+    updateForm?.reset();
+    editingUpdateId = null;
+    (updateForm?.elements.namedItem('active') as HTMLInputElement).checked = true;
+    if (updateFormTitle) updateFormTitle.textContent = 'Nueva novedad';
+    if (saveUpdateButton) saveUpdateButton.textContent = 'Guardar novedad';
+    if (updateFormStatus) updateFormStatus.textContent = '';
+  }
+
   async function loadProducts() {
     if (!supabase) return;
     if (listStatus) listStatus.textContent = 'Cargando productos...';
@@ -320,7 +433,7 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
   async function showAdmin() {
     if (loginPanel) loginPanel.classList.add('hidden');
     if (adminPanel) adminPanel.classList.remove('hidden');
-    await Promise.all([loadProducts(), loadPromotions()]);
+    await Promise.all([loadProducts(), loadPromotions(), loadStoreUpdates()]);
   }
 
   supabase?.auth.onAuthStateChange((_, session) => {
@@ -355,6 +468,7 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
 
   document.querySelector('#refresh-products')?.addEventListener('click', () => { void loadProducts(); });
   document.querySelector('#refresh-promotions')?.addEventListener('click', () => { void loadPromotions(); });
+  document.querySelector('#refresh-updates')?.addEventListener('click', () => { void loadStoreUpdates(); });
   productSearch?.addEventListener('input', renderProducts);
   productFilter?.addEventListener('change', renderProducts);
 
@@ -537,8 +651,96 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
     }
   });
 
+  updateForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!supabase) return;
+    if (saveUpdateButton) saveUpdateButton.disabled = true;
+
+    const data = new FormData(updateForm);
+    const startsAt = String(data.get('starts_at')).trim() || null;
+    const endsAt = String(data.get('ends_at')).trim() || null;
+    if (startsAt && endsAt && endsAt < startsAt) {
+      if (updateFormStatus) updateFormStatus.textContent = 'La fecha “Mostrar hasta” debe ser igual o posterior a “Mostrar desde”.';
+      if (saveUpdateButton) saveUpdateButton.disabled = false;
+      return;
+    }
+
+    const update = {
+      title: String(data.get('title')).trim(),
+      message: String(data.get('message')).trim(),
+      starts_at: startsAt,
+      ends_at: endsAt,
+      active: data.get('active') === 'on'
+    };
+
+    try {
+      const updatingExisting = editingUpdateId !== null;
+      const result = updatingExisting
+        ? await supabase.from('store_updates').update(update).eq('id', editingUpdateId)
+        : await supabase.from('store_updates').insert(update);
+      if (result.error) throw result.error;
+
+      resetUpdateForm();
+      if (updateFormStatus) updateFormStatus.textContent = updatingExisting
+        ? 'Cambios de la novedad guardados.'
+        : 'Novedad creada correctamente.';
+      await loadStoreUpdates();
+    } catch (error) {
+      if (updateFormStatus) updateFormStatus.textContent = error instanceof Error ? error.message : 'No se pudo guardar la novedad.';
+    } finally {
+      if (saveUpdateButton) saveUpdateButton.disabled = false;
+    }
+  });
+
+  updateList?.addEventListener('click', async (event) => {
+    const target = event.target as HTMLElement;
+    const editButton = target.closest('[data-update-edit]') as HTMLElement | null;
+    const toggleButton = target.closest('[data-update-toggle]') as HTMLElement | null;
+    const deleteButton = target.closest('[data-update-delete]') as HTMLElement | null;
+
+    if (editButton && updateForm) {
+      const update = storeUpdates.find((item) => String(item.id) === editButton.dataset.updateEdit);
+      if (!update) return;
+      editingUpdateId = update.id;
+      (updateForm.elements.namedItem('title') as HTMLInputElement).value = update.title;
+      (updateForm.elements.namedItem('message') as HTMLTextAreaElement).value = update.message;
+      (updateForm.elements.namedItem('starts_at') as HTMLInputElement).value = update.starts_at ?? '';
+      (updateForm.elements.namedItem('ends_at') as HTMLInputElement).value = update.ends_at ?? '';
+      (updateForm.elements.namedItem('active') as HTMLInputElement).checked = update.active;
+      if (updateFormTitle) updateFormTitle.textContent = `Editar: ${update.title}`;
+      if (saveUpdateButton) saveUpdateButton.textContent = 'Guardar cambios';
+      if (updateFormStatus) updateFormStatus.textContent = '';
+      updateForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    if (toggleButton && supabase) {
+      const update = storeUpdates.find((item) => String(item.id) === toggleButton.dataset.updateToggle);
+      if (!update) return;
+      toggleButton.disabled = true;
+      const { error } = await supabase.from('store_updates').update({ active: !update.active }).eq('id', update.id);
+      if (error) {
+        if (updateListStatus) updateListStatus.textContent = `No se pudo cambiar el estado: ${error.message}`;
+        toggleButton.disabled = false;
+        return;
+      }
+      await loadStoreUpdates();
+    }
+
+    if (deleteButton && supabase) {
+      const update = storeUpdates.find((item) => String(item.id) === deleteButton.dataset.updateDelete);
+      if (!update || !window.confirm(`¿Eliminar la novedad "${update.title}"?`)) return;
+      const { error } = await supabase.from('store_updates').delete().eq('id', update.id);
+      if (error) {
+        if (updateListStatus) updateListStatus.textContent = `No se pudo eliminar: ${error.message}`;
+        return;
+      }
+      await loadStoreUpdates();
+    }
+  });
+
   document.querySelector('#clear-form')?.addEventListener('click', resetProductForm);
   document.querySelector('#clear-promotion')?.addEventListener('click', resetPromotionForm);
+  document.querySelector('#clear-update')?.addEventListener('click', resetUpdateForm);
   document.querySelector('#new-product')?.addEventListener('click', () => {
     resetProductForm();
     productForm?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -546,6 +748,10 @@ const baseUrl = import.meta.env.BASE_URL.endsWith('/')
   document.querySelector('#new-promotion')?.addEventListener('click', () => {
     resetPromotionForm();
     promotionForm?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  document.querySelector('#new-update')?.addEventListener('click', () => {
+    resetUpdateForm();
+    updateForm?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
   supabase?.auth.getSession().then(({ data, error }) => {

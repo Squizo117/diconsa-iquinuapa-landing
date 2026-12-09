@@ -17,11 +17,28 @@ const fallbackProducts = [
     <p class="mx-auto mt-3 max-w-2xl text-slate-600">Precios de referencia. Confirma la disponibilidad y el precio vigente por WhatsApp.</p>
   </div>
 
-  <div id="category-filters" class="mt-8 flex gap-2 overflow-x-auto pb-2" aria-label="Filtrar productos por categoría">
+  <div class="mx-auto mt-8 max-w-2xl">
+    <label for="catalog-search" class="mb-2 block text-sm font-bold text-slate-700">Buscar en el catálogo</label>
+    <div class="flex gap-2">
+      <input
+        id="catalog-search"
+        type="search"
+        autocomplete="off"
+        placeholder="Ej. arroz, leche, jabón..."
+        class="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none transition placeholder:text-slate-400 focus:border-green-700 focus:ring-2 focus:ring-green-700/20"
+      />
+      <button id="clear-catalog-search" type="button" class="rounded-xl border border-slate-300 px-4 py-3 text-sm font-bold text-slate-700 hover:bg-white">
+        Limpiar
+      </button>
+    </div>
+  </div>
+
+  <div id="category-filters" class="mt-5 flex gap-2 overflow-x-auto pb-2" aria-label="Filtrar productos por categoría">
     {['Todos', 'Despensa Básica', 'Lácteos', 'Bebidas', 'Frutas y Verduras', 'Artículos de Limpieza'].map((category, index) => (
       <button
         type="button"
         data-category={category}
+        aria-pressed={index === 0 ? 'true' : 'false'}
         class:list={[
           'whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition',
           index === 0 ? 'bg-green-800 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-green-700'
@@ -32,6 +49,7 @@ const fallbackProducts = [
     ))}
   </div>
 
+  <p id="catalog-results" class="mt-4 text-sm text-slate-600" role="status" aria-live="polite"></p>
   <div id="product-grid" class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
     {fallbackProducts.map((product) => (
       <article class="product-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-category={product.category}>
@@ -60,42 +78,90 @@ const fallbackProducts = [
       </article>
     ))}
   </div>
+  <p id="catalog-empty" class="mt-8 hidden rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-600">
+    No encontramos productos con esos criterios. Prueba otra búsqueda o categoría.
+  </p>
 </section>
 
 <script>
   import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
-  const grid = document.querySelector('#product-grid');
+  const grid = document.querySelector<HTMLElement>('#product-grid');
   const buttons = document.querySelectorAll<HTMLButtonElement>('#category-filters button');
+  const searchInput = document.querySelector<HTMLInputElement>('#catalog-search');
+  const clearSearch = document.querySelector<HTMLButtonElement>('#clear-catalog-search');
+  const results = document.querySelector<HTMLElement>('#catalog-results');
+  const emptyState = document.querySelector<HTMLElement>('#catalog-empty');
+  let selectedCategory = 'Todos';
+
+  function normalize(value: string) {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+  }
+
+  function filterProducts() {
+    if (!grid) return;
+    const query = normalize(searchInput?.value.trim() ?? '');
+    let visibleCount = 0;
+
+    grid.querySelectorAll<HTMLElement>('.product-card').forEach((card) => {
+      const matchesCategory = selectedCategory === 'Todos' || card.dataset.category === selectedCategory;
+      const matchesSearch = normalize(card.textContent ?? '').includes(query);
+      card.hidden = !matchesCategory || !matchesSearch;
+      if (!card.hidden) visibleCount += 1;
+    });
+
+    if (results) {
+      results.textContent = query || selectedCategory !== 'Todos'
+        ? `${visibleCount} ${visibleCount === 1 ? 'producto encontrado' : 'productos encontrados'}`
+        : `${visibleCount} productos disponibles`;
+    }
+    if (emptyState) emptyState.classList.toggle('hidden', visibleCount > 0);
+    if (grid) grid.style.display = visibleCount === 0 ? 'none' : '';
+  }
 
   buttons.forEach((button) => {
     button.addEventListener('click', () => {
-      const category = button.dataset.category;
+      selectedCategory = button.dataset.category ?? 'Todos';
       buttons.forEach((item) => {
-        item.className = 'whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-green-700';
+        const isSelected = item === button;
+        item.setAttribute('aria-pressed', String(isSelected));
+        item.className = isSelected
+          ? 'whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition bg-green-800 text-white'
+          : 'whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-green-700';
       });
-      button.className = 'whitespace-nowrap rounded-full px-4 py-2 text-sm font-bold transition bg-green-800 text-white';
-
-      document.querySelectorAll<HTMLElement>('.product-card').forEach((card) => {
-        card.hidden = category !== 'Todos' && card.dataset.category !== category;
-      });
+      filterProducts();
     });
+  });
+
+  searchInput?.addEventListener('input', filterProducts);
+  clearSearch?.addEventListener('click', () => {
+    if (searchInput) searchInput.value = '';
+    searchInput?.focus();
+    filterProducts();
   });
 
   if (isSupabaseConfigured && grid) {
     const { data, error } = await supabase!.from('products').select('*').eq('active', true).order('sort_order');
     if (!error && data?.length) {
+      const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      })[character] ?? character);
+
       grid.innerHTML = data.map((product) => `
-        <article class="product-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-category="${product.category}">
+        <article class="product-card overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" data-category="${escapeHtml(product.category)}">
           <div class="grid h-44 place-items-center overflow-hidden bg-green-50">
             ${product.image_url
-              ? `<img src="${product.image_url}" alt="${product.name}" loading="lazy" class="h-full w-full object-cover" />`
+              ? `<img src="${escapeHtml(product.image_url)}" alt="${escapeHtml(product.name)}" loading="lazy" class="h-full w-full object-cover" />`
               : '<span class="text-5xl" aria-hidden="true">🛒</span>'}
           </div>
           <div class="p-5">
-            <p class="text-xs font-bold uppercase tracking-wide text-green-700">${product.category}</p>
-            <h3 class="mt-1 text-lg font-black text-slate-900">${product.name}</h3>
-            <p class="mt-1 text-sm text-slate-500">${product.presentation ?? ''}</p>
+            <p class="text-xs font-bold uppercase tracking-wide text-green-700">${escapeHtml(product.category)}</p>
+            <h3 class="mt-1 text-lg font-black text-slate-900">${escapeHtml(product.name)}</h3>
+            <p class="mt-1 text-sm text-slate-500">${escapeHtml(product.presentation ?? '')}</p>
             <div class="mt-5 flex items-end justify-between gap-3">
               <strong class="text-2xl text-green-900">$${Number(product.price).toFixed(2)}</strong>
               <a href="https://wa.me/529141224239?text=${encodeURIComponent(`Hola, quiero consultar ${product.name} - ${product.presentation ?? ''} en Diconsa Iquinuapa`)}" target="_blank" rel="noopener noreferrer" class="rounded-lg bg-green-800 px-3 py-2 text-xs font-black text-white hover:bg-green-900">Consultar</a>
@@ -105,4 +171,6 @@ const fallbackProducts = [
       `).join('');
     }
   }
+
+  filterProducts();
 </script>

@@ -25,6 +25,10 @@ Para habilitar la administración de promociones, ejecuta también `supabase/pro
 desde el editor SQL. Las promociones activas y dentro de sus fechas de vigencia aparecerán
 automáticamente en el apartado de inicio.
 
+Para habilitar el buscador del catálogo y los avisos de llegadas/novedades, ejecuta
+`supabase/store-updates.sql` desde el editor SQL. El catálogo incluye búsqueda por texto
+combinable con los filtros de categoría.
+
 Después crea un usuario desde Authentication > Users. Ese correo y contraseña permitirán entrar en `/admin`.
 
 ## Comandos
